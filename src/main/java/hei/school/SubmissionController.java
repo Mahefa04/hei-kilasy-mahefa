@@ -111,14 +111,10 @@ public class SubmissionController {
         result.put("submittedAt", submittedAt);
         result.put("late", deadline != null && submittedAt.toLocalDate().isAfter(deadline));
         if (row.get("raw_points") != null) {
-            double raw = ((BigDecimal) row.get("raw_points")).doubleValue();
-            double max = ((BigDecimal) row.get("max_points")).doubleValue();
-            result.put("rawPoints", raw);
-            long minutesLate = deadline == null ? 0
-                    : java.time.Duration.between(deadline.plusDays(1).atStartOfDay(), submittedAt).toMinutes();
-            long daysLate = minutesLate <= 0 ? 0 : (minutesLate + 1439) / 1440;
-            double penalty = Math.min(daysLate * 0.10, 0.50);
-            result.put("grade", Math.round(raw / max * 20 * (1 - penalty) * 10) / 10.0);
+            BigDecimal raw = (BigDecimal) row.get("raw_points");
+            BigDecimal max = (BigDecimal) row.get("max_points");
+            result.put("rawPoints", raw.doubleValue());
+            result.put("grade", GradeCalculator.penalizedGrade(raw, max, deadline, submittedAt).doubleValue());
             result.put("feedback", row.get("feedback"));
         }
         return ResponseEntity.ok(result);
@@ -154,11 +150,8 @@ public class SubmissionController {
         boolean late = deadline != null && submittedAt.toLocalDate().isAfter(deadline);
 
         // grade out of 20, minus 10% per started day of delay (max 50%)
-        long minutesLate = deadline == null ? 0
-                : java.time.Duration.between(deadline.plusDays(1).atStartOfDay(), submittedAt).toMinutes();
-        long daysLate = minutesLate <= 0 ? 0 : (minutesLate + 1439) / 1440;
-        double penalty = Math.min(daysLate * 0.10, 0.50);
-        double grade = Math.round(points / max * 20 * (1 - penalty) * 10) / 10.0;
+        double grade = GradeCalculator.penalizedGrade(
+                BigDecimal.valueOf(points), BigDecimal.valueOf(max), deadline, submittedAt).doubleValue();
 
         // notify the student by email
         String fullName = (String) row.get("full_name");
